@@ -1,0 +1,57 @@
+import cv2
+import time
+from playsound import playsound
+import threading
+
+# Load cascades
+face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 
+                                     'haarcascade_frontalface_default.xml')
+eye_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 
+                                    'haarcascade_eye.xml')
+
+cap = cv2.VideoCapture(0)
+
+closed_eyes_start = None
+alarm_on = False
+
+# Function to play alarm (runs in background)
+def play_alarm():
+    playsound("alarm.mp3")   # keep alarm.mp3 in same folder
+
+while True:
+    ret, frame = cap.read()
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+    faces = face_cascade.detectMultiScale(gray, 1.3, 5)
+
+    for (x, y, w, h) in faces:
+        roi_gray = gray[y:y+h, x:x+w]
+
+        eyes = eye_cascade.detectMultiScale(roi_gray)
+
+        # If no eyes detected → possibly closed
+        if len(eyes) == 0:
+            if closed_eyes_start is None:
+                closed_eyes_start = time.time()
+            else:
+                elapsed = time.time() - closed_eyes_start
+
+                if elapsed > 2:
+                    cv2.putText(frame, "DROWSY ALERT!", (50, 50),
+                                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+
+                    if not alarm_on:
+                        alarm_on = True
+                        threading.Thread(target=play_alarm).start()
+
+        else:
+            closed_eyes_start = None
+            alarm_on = False
+
+    cv2.imshow('Driver Monitor', frame)
+
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cap.release()
+cv2.destroyAllWindows()
